@@ -2,7 +2,18 @@
 
 Highlights compiled from major repository releases and commit milestones (full history on [GitHub Commits](https://github.com/Keee7/OBS-for-Android/commits/main) and [Releases](https://github.com/Keee7/OBS-for-Android/releases)).
 
-## v0.2.11 (Current Baseline)
+## v0.3.0 (Current Release)
+
+* **OBS Studio 33.0.3 Upgrade**: Updated the upstream OBS Studio baseline to `33.0.3`.
+* **In-Process FFmpeg Mux, Remux & Multi-Protocol Streaming**: Implemented `android-inproc-mux` inside the Android sandbox, unlocking outbound `SRT`, `RIST`, `WHIP` (WebRTC via native `obs-webrtc`), and `HLS` streaming, full recording containers (`MKV`, `FLV`, `MP4`, `MOV`, `MPEG-TS`, Custom FFmpeg), Replay Buffer, and SAF-aware **Remux Recordings**.
+* **Camera2 GPU Zero-Copy & 60+ fps High-Speed Capture**: Added **GPU Zero-Copy Passthrough** (with automatic CPU fallback) and a Java high-speed session bridge for 60+ fps canvases; added optical lens labels (Ultra-Wide / Wide / Standard / Telephoto), live **Zoom Ratio** control without interrupting video, resolved Auto resolution/FPS readout, and event-driven dynamic FPS renegotiation matching canvas rate.
+* **obs-websocket, Lua Scripting & FDK-AAC**: Bundled **obs-websocket** for remote control, **LuaJIT / `obslua`** scripting (`Tools → Scripts`), Android **Automatic Scene Switcher**, and the **FDK-AAC** audio encoder, along with cleartext HTTP manifest support and APK `DT_NEEDED` verification.
+* **External HDMI/DP Presentation Projector**: Added full-screen external HDMI/DP display projection via Android `Presentation` with saved display identity, plus draggable windowed projectors and floating Stats that stay above the main window when active.
+* **Media Playlist Source**: Added **Media Playlist** with Android SAF folder expansion, shuffle, visibility playback behaviors, and default MediaCodec hardware decoding.
+* **UVC H.264 / HEVC Hardware Decode & Planar YUV MJPEG**: Added a dedicated Android MediaCodec H.264/HEVC decoder for compressed UVC streams, optimized MJPEG decoding directly to planar YUV (with BGRA fallback), included chroma in MJPEG black-frame detection, and fixed `libuvc` compatibility issues.
+* **Screen Capture & UI/UX Refinements**: Added live negotiated FPS readout and **Show touch cursor** (system Show taps with ADB/Shizuku `WRITE_SECURE_SETTINGS` auto-control and Developer Options shortcut), reduced idle polling and hardened capture recovery, added touch-scrollable editable lists, standalone **Floating Stats**, pre-show dialog fitting, JNI-pushed browser audio preserving Web Audio sample rates, and default hardware video encoder selection out of the box.
+
+## v0.2.11
 
 * **Screen Capture Upgrades**: Added custom VirtualDisplay resolution, dynamic fill scaling, and custom FPS options (with descending presets); refactored screen audio to push directly via JNI and hardened rotation sizing and bounds.
 * **Cold Start, Theme Sync & Dock Upgrades**: Sped up cold start, fixed startup surface flicker and occasional cold-start black screen, synced Android splash screen and system bars with the active OBS theme, fixed the Controls hamburger icon color after switching themes, added free drag-to-tabify merging for any number of docks on both phones and tablets, and persisted dock layouts, active scenes, and UI toggles when backgrounding/swiping away the app.

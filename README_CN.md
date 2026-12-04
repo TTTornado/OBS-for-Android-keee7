@@ -14,7 +14,7 @@
 
   <p>
     <b>Android 平台直播推流与本地录制工具</b><br />
-    <sub>基于 OBS Studio 33 · MediaCodec 硬件加速 · OpenGL ES · 自适应横屏交互</sub>
+    <sub>基于 OBS Studio 33.0.3 · MediaCodec 零拷贝 · 进程内全格式封装（SRT/RIST/WHIP/HLS）· obs-websocket 与 Lua 脚本</sub>
   </p>
 
   <p>
@@ -60,29 +60,32 @@
 
 | 模块 | 能力摘要 |
 | --- | --- |
-| **MediaCodec 硬件编码** | 支持 H.264、HEVC（Android 13+ HDR 下支持 Main10）、AV1（推流与 Hybrid MP4）及 VP9（Hybrid MP4），采用零拷贝 Surface 输入，支持 `CBR` / `VBR` / `CQ`。 |
+| **MediaCodec 硬件编码** | 支持 H.264、HEVC（Android 13+ HDR 下支持 Main10）、AV1（推流与 Hybrid MP4）及 VP9（Hybrid MP4），采用零拷贝 Surface 输入，支持 `CBR` / `VBR` / `CQ`，默认开箱启用硬件编码。 |
+| **进程内封装、重封装与多协议推流** | 自研 Android 进程内 FFmpeg 封装器，全面支持 `RTMP(S)`、`SRT`、`RIST`、`WHIP`（WebRTC）与 `HLS` 推流，支持 `Hybrid MP4/MOV`、`MKV`、`FLV`、`MP4`、`MOV`、`MPEG-TS` 与自定义 FFmpeg 录制、回放缓存及适配 SAF 的**录像重封装**。 |
 | **全色彩范围与智能回退** | 支持按色彩空间与码率模式探测 `常规 (Limited)` / `扩展 (Full)` 色彩范围；硬件不支持时自动衔接 ByteBuffer YUV（`NV12` / `I420`）或软件编码器并映射码率参数。 |
-| **软件编码器** | 内置 `obs_x264`、`ffmpeg_x265`（`3.6`，8/10-bit）与 `ffmpeg_aom_av1`（`3.10.0`）。 |
+| **软件与音频编码器** | 内置 `obs_x264`、`ffmpeg_x265`（`3.6`，8/10-bit）与 `ffmpeg_aom_av1`（`3.10.0`），音频支持 `FFmpeg AAC` 与 **FDK-AAC**（`libfdk_aac`）。 |
 | **10-bit HDR 管线** | 支持 Rec. 2100 PQ/HLG 合成、`P010` 硬件编解码与 `I010` 软编路径，并在 Hybrid MP4 中保留完整 HDR 元数据。 |
 
 ### 采集、音频与媒体拉流
 
 | 模块 | 能力摘要 |
 | --- | --- |
-| **屏幕与单应用采集** | MediaProjection GPU 零拷贝采集（`SurfaceTexture`/OES，可选 CPU 回退），支持 Android 14+ 单应用窗口尺寸自适应及直通/预乘 Alpha 透明合成。 |
-| **WebView 浏览器源** | 基于系统 WebView 的 GPU 纹理采集，支持透明背景弹幕叠加、网页/本地 HTML、自定义 CSS、触摸交互及“通过 OBS 控制音频”。 |
-| **USB 与相机采集** | 双后端 USB UVC 采集（内置原生 + Android 加固版 `libuvc 0.0.9`；支持 `YUYV`、`UYVY`、`NV12`、`P010`、`RGB24`、`BGR24`、`MJPEG`、大载荷 Bulk 相机、自动匹配 UAC 音频与断流重连）、内置 Camera2 NDK 与 Nikon Z 系列 PTP 实时取景。 |
-| **NDI® 局域网收发（BYOR）** | 原生 NDI® 输入源（`NsdManager` 自动发现与手动 IP）与主程序 NDI® 输出，支持应用内安全导入官方 Android `libndi.so`。 |
-| **媒体与网络拉流** | FFmpeg MediaCodec 硬件解码（`H.264`、`HEVC`、`VP8`、`VP9`、`AV1`，失败自动软解）；支持文档 URI 与 `HTTP(S)`、`HLS`、`DASH`、`RTSP(S)`、`RTMP(S)`、`SRT`、`RIST`、`UDP`/`RTP`/`TCP` 流。 |
+| **屏幕与单应用采集** | MediaProjection GPU 零拷贝采集（`SurfaceTexture`/OES，可选 CPU 回退），支持 Android 14+ 单应用窗口自适应、自定义分辨率/铺满与帧率（实时显示协商帧率）、系统触摸光标快捷控制（ADB/Shizuku 自动开关）及直通/预乘 Alpha 透明合成。 |
+| **WebView 浏览器源** | 基于系统 WebView 的 GPU 纹理采集，支持透明背景弹幕叠加、桌面模式、网页/本地 HTML、自定义 CSS、触控与双指缩放及 JNI 直推“通过 OBS 控制音频”。 |
+| **USB 与相机采集** | 双后端 USB UVC 采集（内置原生 + Android 加固版 `libuvc 0.0.9`；支持 `YUYV`、`UYVY`、`NV12`、`P010`、`RGB24`、`BGR24`、**平面 YUV MJPEG 硬速解码**、**H.264/HEVC MediaCodec 硬件解码**、大载荷 Bulk 相机、低延迟帧平滑、自动匹配 UAC 音频与断流重连）、**内置 Camera2 GPU 零拷贝直通**（支持 60+ fps 高速会话、光学焦段标签与无中断实时变焦）与 Nikon Z 系列 PTP 实时取景。 |
+| **NDI® 局域网收发（BYOR）** | 原生 NDI® 输入源（`NsdManager` 自动发现与手动 IP、支持 NDI\|HX 硬解）与主程序 NDI® 输出，支持应用内安全导入官方 Android `libndi.so`。 |
+| **媒体、播放列表与网络拉流** | **媒体源**与**媒体播放列表**（支持 SAF 文件夹展开、随机播放、可见性行为与默认 MediaCodec 硬解）；支持文档 URI 与 `HTTP(S)`、`HLS`、`DASH`、`RTSP(S)`、`RTMP(S)`、`SRT`、`RIST`、`UDP`/`RTP`/`TCP` 流。 |
 | **AAudio 音频输入** | 原生低延迟 AAudio 引擎，适配机身麦克风、有线耳机与 USB 声卡/采集卡伴音输入。 |
 
-### Android 适配与渲染性能
+### Android 适配、自动化与渲染性能
 
 | 模块 | 能力摘要 |
 | --- | --- |
-| **手机 / 平板自适应界面** | 基于 Qt `6.12` 的响应式布局（逻辑宽高 `< 952×552` 自动切换手机紧凑模式，大屏展开完整工作区），适配分屏、自由小窗与软键盘输入。 |
+| **手机 / 平板自适应界面** | 基于 Qt `6.12` 的响应式布局（逻辑宽高 `< 952×552` 自动切换手机紧凑模式，大屏展开完整工作区），支持自由拖拽合并标签页、**悬浮统计窗口**、分屏、自由小窗与软键盘输入。 |
+| **外接 HDMI/DP 投影输出** | 支持通过 Android `Presentation` 向外接 HDMI/DP 显示器输出全屏投影（记忆显示器身份），并支持屏幕内窗口投影自由拖拽。 |
+| **obs-websocket 与 Lua 脚本** | 内置 **obs-websocket** 远程控制、**LuaJIT / `obslua`** 脚本引擎（`工具 → 脚本`）与**自动场景切换器**。 |
 | **高性能局部脏区合成** | Android RHI BackingStore 局部脏区合并上传配合快照化 `VolumeMeter` / `MediaControls` / `AbsoluteSlider` 局部重绘，显著降低空闲与高亮场景的 CPU 占用与掉帧率。 |
-| **共享存储录制** | 通过 MediaStore / SAF 文件描述符桥接，直接将 Hybrid MP4/MOV 写入 `Movies/OBS` 或 `Download/obs` 等公共目录。 |
+| **共享存储录制与重封装** | 通过 MediaStore / SAF 文件描述符桥接，直接将录像与重封装成片写入 `Movies/OBS` 或 `Download/obs` 等公共目录。 |
 
 ## 运行环境
 
@@ -113,8 +116,8 @@ adb logcat -v threadtime -d -s 'OBS-MediaCodec:*'
 ## 已知限制
 
 * **HDR / 10-bit**：依赖 GPU 对 16-bit 归一化纹理与浮点渲染目标的支持；界面预览与 Android 屏幕采集仍按配置的 SDR 白电平以 SDR 混入场景，P010 USB 采集需采集卡硬件支持。
-* **浏览器源**：暂不支持多指触控手势；跨域网页音频路由到 OBS 混音器需服务端支持 CORS。
-* **推流服务**：Twitch / YouTube OAuth 快捷登录已禁用，请使用“自定义”服务手动填写 RTMP 服务器与推流码。
+* **浏览器源**：支持触控滚动与双指缩放；跨域网页音频路由到 OBS 混音器需服务端支持 CORS。
+* **推流服务**：Twitch / YouTube OAuth 快捷登录已禁用，请使用“自定义”或“WHIP”服务手动填写 `RTMP(S)`、`SRT`、`RIST`、`WHIP` 或 `HLS` 推流参数。
 
 ## 文档与开源许可
 

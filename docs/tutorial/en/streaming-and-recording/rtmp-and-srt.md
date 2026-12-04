@@ -1,14 +1,14 @@
-# RTMP / SRT Streaming & Protocols
+# RTMP / SRT / WHIP Streaming & Protocols
 
-On Android, **outbound streaming** and **inbound Media Source playback** support different sets of network protocols:
+Powered by the native Android **in-process FFmpeg muxer**, `obs-outputs`, and `obs-webrtc`, OBS for Android supports modern broadcast protocols for both outbound streaming and inbound media playback:
 
 | Direction | Supported Protocols | Notes |
 | --- | --- | --- |
-| **Live Streaming (`Settings → Stream`)** | `RTMP` / `RTMPS` (plus LAN `NDI®`) | Powered by native `obs-outputs` + MbedTLS; supports H.264 / HEVC / AV1 over RTMP in Advanced output mode. |
+| **Live Streaming (`Settings → Stream`)** | `RTMP` / `RTMPS`, `SRT (srt://)`, `RIST (rist://)`, `WHIP` (WebRTC), `HLS` (plus LAN `NDI®`) | `RTMP(S)` uses native `obs-outputs` + MbedTLS (H.264 / HEVC / AV1); `SRT` / `RIST` / `HLS` run through the Android in-process FFmpeg muxer; `WHIP` uses native `obs-webrtc` with Android system CA certificates. |
 | **Media Pull (Media Source)** | `SRT`, `RIST`, `RTSP(S)`, `RTMP(S)`, `HLS`, `DASH`, `HTTP(S)` | Powered by built-in FFmpeg (`srt-1.5.4`, `librist`, `mbedtls`). See [Network Media Sources](../scenes-and-sources/network-media-source.md). |
 
-> [!IMPORTANT]
-> Because Android does not allow launching an external `obs-ffmpeg-mux` helper process, **outbound Live Streaming does not currently push to `srt://` or `rist://` destinations** (starting an output with `srt://` in Stream Settings will fail). For low-latency wireless handoff to a desktop switcher, use [NDI® Program Output](../advanced/ndi-and-recipes.md) or a local RTMP server instead.
+> [!TIP]
+> For resilient cellular streaming or low-latency handoff to a desktop switcher, in addition to LAN [NDI® Program Output](../advanced/ndi-and-recipes.md), you can now enter `srt://` or `rist://` destinations directly under **Settings → Stream → Custom...**, or choose **WHIP** for sub-second WebRTC publishing.
 
 ## 1. Custom RTMP / RTMPS Stream Setup
 

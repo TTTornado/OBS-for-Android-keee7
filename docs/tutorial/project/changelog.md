@@ -2,7 +2,18 @@
 
 以下记录整理自本仓库主要发布节点与工程提交历史（完整提交记录见 [GitHub Commits](https://github.com/Keee7/OBS-for-Android/commits/main) 与 [Releases](https://github.com/Keee7/OBS-for-Android/releases)）。
 
-## v0.2.11（当前基线）
+## v0.3.0（当前版本）
+
+* **升级至 OBS Studio 33.0.3**：同步上游 `33.0.3` 稳定基线。
+* **Android 进程内全格式封装、重封装与多协议推流**：自研进程内 FFmpeg 封装器（`android-inproc-mux`），打通 `SRT`、`RIST`、`WHIP`（WebRTC，原生 `obs-webrtc`）与 `HLS` 直播推流，恢复 `MKV` / `FLV` / `MP4` / `MOV` / `MPEG-TS` / 自定义 FFmpeg 录制、回放缓存以及适配 Android SAF 的**录像重封装（Remux）**。
+* **内置 Camera2 GPU 零拷贝与 60+ fps 高速采集**：新增 **GPU 零拷贝直通**（支持不兼容场景自动回退 CPU）与 Java 高速会话桥接（画布 ≥ 60 fps 时自动匹配高速档位）；新增光学焦段标签（超广角/广角/中焦/长焦）、无中断**实时变焦倍率**调节、自动分辨率/帧率实时回显与事件驱动动态重协商。
+* **obs-websocket、Lua 脚本与 FDK-AAC**：内置 **obs-websocket** 远程控制、**LuaJIT / `obslua`** 脚本引擎与 Android **自动场景切换器**，新增 **FDK-AAC** 音频编码器并补齐明文 HTTP 清单配置与 APK `DT_NEEDED` 依赖校验。
+* **外接 HDMI/DP 投影输出**：支持通过 Android `Presentation` 将全屏投影直接输出至外接 HDMI/DP 显示器并记忆显示器身份，同时支持窗口投影与悬浮统计窗口在主界面激活时保持置顶并自由拖拽。
+* **媒体播放列表源**：新增 **媒体播放列表（Media Playlist）** 来源，支持 SAF 目录自动展开、随机播放、三种可见性播放策略与默认 MediaCodec 硬件解码。
+* **UVC H.264 / HEVC 硬解与 MJPEG 平面 YUV 优化**：为 UVC 采集插件新增 Android MediaCodec H.264/HEVC 硬件解码器，将 MJPEG 解码优化为直出平面 YUV（兼顾 BGRA 回退）并纳入色度判断避免深蓝画面误判黑帧。
+* **屏幕采集与界面交互增强**：屏幕采集新增实时协商帧率显示与「显示触摸光标」（支持 ADB/Shizuku 授予 `WRITE_SECURE_SETTINGS` 后自动开关及一键跳转开发者选项）；降低空闲轮询功耗、加固采集恢复，支持可编辑列表触控滚动、独立悬浮统计窗口、对话框首显自适应贴合、浏览器音频 JNI 直推与采样率保留，并默认开箱选中硬件视频编码器。
+
+## v0.2.11
 
 * **屏幕采集增强**：新增自定义 VirtualDisplay 分辨率、动态铺满缩放与自定义帧率（预设按降序排列）；重构录屏音频为 JNI 直推并加固旋转尺寸与边界处理。
 * **冷启动、主题与停靠窗口优化**：优化冷启动速度，修复启动闪屏与偶发黑屏；Android 启动页及状态栏/导航栏随 OBS 主题同步，修复切换主题后控制栏汉堡图标颜色不更新的问题；支持手机与平板自由拖动合并任意数量停靠窗口为标签页，并修复切后台/划掉应用后停靠窗口与主界面开关未保存的问题。

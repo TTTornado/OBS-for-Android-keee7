@@ -19,6 +19,7 @@ Using **UVC Camera (Android USB)**, you can feed HDMI video from a Nintendo Swit
   * **Manual / Compatibility Mode**: Lets OBS negotiate resolution, FPS, and format from your entered fields.
 * **Choosing a Video Format**:
   * **`MJPEG`**: Low USB bandwidth demand, works at `1080p60` even over USB 2.0 cables, widest compatibility.
+  * **`H.264` / `HEVC` (MediaCodec Hardware Decode)**: For USB webcams and capture boxes that output compressed H.264/HEVC streams directly, OBS includes a dedicated Android **MediaCodec hardware decoder** for smooth playback with minimal USB bandwidth and CPU usage.
   * **`YUYV` / `UYVY` / `NV12` / `RGB24` / `BGR24`**: Uncompressed raw video with crisper text and zero JPEG artifacts, requiring a solid **USB 3.0** connection.
 * **Low Latency & YUV Locking**:
   * **Lock selected YUV format (disable fallback)**: Enable with `YUYV`, `UYVY`, `NV12`, or `P010` to prevent silent fallback to MJPEG and turn on USB bandwidth pre-checks.

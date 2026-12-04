@@ -31,14 +31,16 @@ All top-level desktop menus live inside the `☰` button in Controls:
 
 ![Hamburger Menu and Tools Submenu](../../images/fig03-hamburger-and-tools.webp)
 
-* **File (F)**: Open recordings folder, exit app, etc.
-* **Docks (D)**: Show or hide panels (**Scenes**, **Sources**, **Audio Mixer**, **Scene Transitions**, **Controls**, **Stats**, etc.), toggle **Lock Docks (L)**, or tap **Reset Docks (R)** to restore the default layout.
+* **File (F)**: Open recordings folder, **Remux Recordings**, exit app, etc.
+* **Docks (D)**: Show or hide panels (**Scenes**, **Sources**, **Audio Mixer**, **Scene Transitions**, **Controls**, **Stats** with standalone **Floating Stats** window, etc.), toggle **Lock Docks (L)**, or tap **Reset Docks (R)** to restore the default layout.
 * **Profile (P) / Scene Collection (S)**: Create, switch, or export/import backups through the Android system file picker.
-* **Tools (T)**: Open **Auto-Configuration Wizard**, **Plugin Manager**, and **NDI® Settings…**.
+* **Tools (T)**: Open **Auto-Configuration Wizard**, **WebSocket Server Settings**, **Scripts (Lua)**, **Automatic Scene Switcher**, **Plugin Manager**, and **NDI® Settings…**.
 * **Help (H)**: View or export **Log Files**, **Check for Updates**, and view **About** info.
 
-## 4. Touch Controls & Usage Tips
+## 4. Touch Controls, Projectors & Usage Tips
 
+* **External HDMI/DP Fullscreen Projector & Windowed Projectors**: Long-press the preview canvas or any source to open the context menu—select **Fullscreen Projector** to output a clean feed directly to an external HDMI/DP monitor via Android `Presentation` (with saved display identity), or open a **Windowed Projector** you can drag freely on screen.
+* **Touch-Scrollable Editable Lists**: Playlists, script lists, and other editable lists natively support single-finger touch scrolling and long-press menus.
 * **Merge Panels into Tabs (Save Phone Space)**: On phones (and tablets), you can group multiple docks into a single tabbed area. Uncheck **Lock Docks (L)** under `☰` → **Docks (D)**, then drag any dock's **title bar** onto the **center area** of another dock until it highlights and release to merge them into bottom tabs (your layout is saved automatically; tap **Reset Docks (R)** anytime to restore the default layout).
 * **Hide Unused Panels via Docks Menu**: To free up canvas space on a small phone screen, open `☰` → **Docks (D)** and uncheck any panels you don't currently need (such as **Stats**, **Scene Transitions**, or **Scenes**) to hide them; check them again whenever needed.
 * **Drag & Lock**: Tap and drag an item directly in the preview canvas to move or resize via corner handles; enable the lock icon beside finalized layers to prevent accidental touches while live.

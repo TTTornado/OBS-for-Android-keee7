@@ -672,21 +672,61 @@ static bool caps_pick_auto_size(const struct camera2_caps *caps, int32_t *out_w,
 	return false;
 }
 
-/* 自动档的帧率：hi 最高的一条，hi 相同再比 lo。为什么 lo 也要比 —— (30,30) 和 (10,30) 的 hi
- * 都是 30，但前者是定帧、后者让 AE 自己往 10 掉，用户看到"30"想要的是前者。 */
-static bool caps_pick_auto_fps(const struct camera2_caps *caps, int32_t *out_lo, int32_t *out_hi)
+static int32_t fps_abs_diff(int32_t a, int32_t b)
 {
+	return a >= b ? (a - b) : (b - a);
+}
+
+/* 自动档的帧率：优先选择上限最接近目标画布帧率（target_fps）的一档。
+ * 比较顺序：
+ *   1. |fps_hi - target_fps| 越小越好；
+ *   2. 距离相同时优先 fps_hi >= target_fps（宁可略高于画布帧率也不欠帧）；
+ *   3. fps_hi 相同时优先 fps_lo 更高（例如 (30,30) 优于 (10,30)，固定帧率优于宽 AE 区间）。 */
+static bool caps_pick_auto_fps(const struct camera2_caps *caps, int32_t target_fps, int32_t *out_lo, int32_t *out_hi)
+{
+	if (target_fps <= 0)
+		target_fps = 30;
 	int best = -1;
+	int32_t best_diff = 0;
 	for (int i = 0; i < caps->num_fps; i++) {
-		if (best < 0 || caps->fps_hi[i] > caps->fps_hi[best] ||
-		    (caps->fps_hi[i] == caps->fps_hi[best] && caps->fps_lo[i] > caps->fps_lo[best]))
+		const int32_t hi = caps->fps_hi[i];
+		const int32_t lo = caps->fps_lo[i];
+		const int32_t diff = fps_abs_diff(hi, target_fps);
+		bool better = false;
+		if (best < 0) {
+			better = true;
+		} else if (diff != best_diff) {
+			better = diff < best_diff;
+		} else {
+			const bool cur_ge = hi >= target_fps;
+			const bool best_ge = caps->fps_hi[best] >= target_fps;
+			if (cur_ge != best_ge)
+				better = cur_ge;
+			else if (hi != caps->fps_hi[best])
+				better = hi < caps->fps_hi[best];
+			else
+				better = lo > caps->fps_lo[best];
+		}
+		if (better) {
 			best = i;
+			best_diff = diff;
+		}
 	}
 	if (best < 0)
 		return false;
 	*out_lo = caps->fps_lo[best];
 	*out_hi = caps->fps_hi[best];
 	return true;
+}
+
+static int32_t caps_max_normal_fps(const struct camera2_caps *caps)
+{
+	int32_t max_hi = 0;
+	for (int i = 0; i < caps->num_fps; i++) {
+		if (caps->fps_hi[i] > max_hi)
+			max_hi = caps->fps_hi[i];
+	}
+	return max_hi;
 }
 
 static bool caps_has_size(const struct camera2_caps *caps, int32_t w, int32_t h)
@@ -713,17 +753,36 @@ static bool caps_has_high_speed(const struct camera2_caps *caps, int32_t w, int3
 	return false;
 }
 
+/* 自动高速档位（仅在普通模式最高帧率低于画布帧率时调用）：
+ *   1. 优先能覆盖画布帧率（fps_hi >= target_fps）的档位，其中取最接近 target_fps（fps_hi 最小）的一档；
+ *   2. 若高速档位也全都低于 target_fps，则在高于 min_fps（普通模式上限）的档位里取最接近 target_fps（fps_hi 最大）的一档；
+ *   3. 同上限时优先 fps_lo 更高（固定帧率优于可变区间）。 */
 static bool caps_pick_auto_high_speed(const struct camera2_caps *caps, int32_t w, int32_t h, int32_t target_fps,
-				      int32_t *out_lo, int32_t *out_hi)
+				      int32_t min_fps, int32_t *out_lo, int32_t *out_hi)
 {
 	int best = -1;
 	for (int i = 0; i < caps->num_hs; i++) {
 		if (caps->hs[i].w != w || caps->hs[i].h != h)
 			continue;
-		if (caps->hs[i].fps_hi < target_fps)
+		const int32_t hi = caps->hs[i].fps_hi;
+		const int32_t lo = caps->hs[i].fps_lo;
+		if (hi <= min_fps)
 			continue;
-		if (best < 0 || caps->hs[i].fps_hi < caps->hs[best].fps_hi ||
-		    (caps->hs[i].fps_hi == caps->hs[best].fps_hi && caps->hs[i].fps_lo > caps->hs[best].fps_lo))
+		bool better = false;
+		if (best < 0) {
+			better = true;
+		} else {
+			const int32_t best_hi = caps->hs[best].fps_hi;
+			const bool cur_ge = hi >= target_fps;
+			const bool best_ge = best_hi >= target_fps;
+			if (cur_ge != best_ge)
+				better = cur_ge;
+			else if (hi != best_hi)
+				better = cur_ge ? (hi < best_hi) : (hi > best_hi);
+			else
+				better = lo > caps->hs[best].fps_lo;
+		}
+		if (better)
 			best = i;
 	}
 	if (best < 0)
@@ -772,14 +831,17 @@ static struct camera2_capture_plan resolve_capture_plan(const struct camera2_cap
 		return plan;
 	}
 
-	caps_pick_auto_fps(caps, &plan.normal_lo, &plan.normal_hi);
+	caps_pick_auto_fps(caps, canvas_fps, &plan.normal_lo, &plan.normal_hi);
 	plan.normal_fps_fallback = explicit_fps;
 	if (allow_high_speed) {
 		if (explicit_fps && caps_has_high_speed(caps, plan.width, plan.height, want_lo, want_hi)) {
 			plan.high_lo = want_lo;
 			plan.high_hi = want_hi;
-		} else if (!explicit_fps && canvas_fps > plan.normal_hi) {
-			caps_pick_auto_high_speed(caps, plan.width, plan.height, canvas_fps, &plan.high_lo, &plan.high_hi);
+		} else if (!explicit_fps) {
+			const int32_t max_normal_hi = caps_max_normal_fps(caps);
+			if (canvas_fps > max_normal_hi)
+				caps_pick_auto_high_speed(caps, plan.width, plan.height, canvas_fps, max_normal_hi,
+							  &plan.high_lo, &plan.high_hi);
 		}
 	}
 	return plan;
@@ -2469,11 +2531,11 @@ static void populate_camera_cap_props(obs_properties_t *props, struct camera2_so
 	const bool can_high_speed = can_use_gpu_passthrough(c, gpu_enabled, color_space, color_range) &&
 				    obs_android_camera_high_speed_ready();
 	const int32_t canvas_fps = obs_canvas_target_fps();
-	bool high_speed_failed = c && os_atomic_load_long(&c->high_speed_disabled) != 0;
+	bool high_speed_failed = false;
 	int32_t live_w = 0, live_h = 0, live_lo = 0, live_hi = 0;
 	if (have_sel && c && pthread_mutex_trylock(&c->mtx) == 0) {
 		const bool same_camera = strcmp(c->s.camera_id, sel.raw) == 0;
-		high_speed_failed = same_camera && high_speed_failed;
+		high_speed_failed = same_camera && os_atomic_load_long(&c->high_speed_disabled) != 0;
 		if (same_camera && (c->s.session || (c->s.high_speed_id > 0 && os_atomic_load_long(&c->gpu_received_frame))) &&
 		    c->s.auto_canvas_fps == canvas_fps && (os_atomic_load_long(&c->gpu_passthrough_pref) != 0) == gpu_enabled &&
 		    os_atomic_load_long(&c->color_space_pref) == color_space &&

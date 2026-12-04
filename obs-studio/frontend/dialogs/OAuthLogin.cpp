@@ -22,7 +22,11 @@ OAuthLogin::OAuthLogin(QWidget *parent, const std::string &url, bool token) : QD
 	}
 
 	setWindowTitle("Auth");
+#ifdef __ANDROID__
+	setMinimumSize(0, 0);
+#else
 	setMinimumSize(400, 400);
+#endif
 	resize(700, 700);
 
 	Qt::WindowFlags flags = windowFlags();

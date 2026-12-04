@@ -1,14 +1,14 @@
-# RTMP / SRT 推流与协议说明
+# RTMP / SRT / WHIP 推流与协议说明
 
-在 Android 端，**推流（往外发）** 与 **拉流（往里收）** 对协议的支持范围不同，配置前请先了解清楚：
+依托自研的 Android **进程内 FFmpeg 封装器**、原生 `obs-outputs` 与 `obs-webrtc`，OBS for Android 在推流与拉流两端均已具备完整的现代直播协议支持：
 
 | 场景 | 支持协议 | 说明 |
 | --- | --- | --- |
-| **直播推流（设置 → 直播）** | `RTMP` / `RTMPS`（以及局域网 `NDI®`） | 通过原生 `obs-outputs` + MbedTLS 推送；支持在高级输出模式下推 H.264 / HEVC / AV1 over RTMP。 |
+| **直播推流（设置 → 直播）** | `RTMP` / `RTMPS`、`SRT (srt://)`、`RIST (rist://)`、`WHIP`（WebRTC）、`HLS`（以及局域网 `NDI®`） | RTMP(S) 走原生 `obs-outputs` + MbedTLS（支持 H.264 / HEVC / AV1）；`SRT` / `RIST` / `HLS` 走 Android 进程内 FFmpeg 封装器；`WHIP` 走原生 `obs-webrtc`（支持系统 CA 证书）。 |
 | **媒体拉流（添加「媒体」源）** | `SRT`、`RIST`、`RTSP(S)`、`RTMP(S)`、`HLS`、`DASH`、`HTTP(S)` | 基于内置 FFmpeg（含 `srt-1.5.4`、`librist` 与 `mbedtls`），详见 [网络媒体源](../scenes-and-sources/network-media-source.md)。 |
 
-> [!IMPORTANT]
-> 由于 Android 平台不允许拉起 `obs-ffmpeg-mux` 伴生子进程，**当前版本的「直播推流」暂不支持向 `srt://` 或 `rist://` 服务器推流**（在设置里虽然可填写 `srt://` 开头的自定义 URL，但启动输出会失败）。如果你需要向电脑导播台低延迟无线推流，推荐改用 [NDI® 主程序输出](../advanced/ndi-and-recipes.md) 或局域网 RTMP 服务。
+> [!TIP]
+> 在弱网移动场景或向电脑端低延迟回传时，除了局域网 [NDI® 主程序输出](../advanced/ndi-and-recipes.md) 外，现在也可以直接在 **设置 → 直播** 选择 **自定义...** 并填入 `srt://`、`rist://` 地址，或选择 **WHIP** 进行亚秒级 WebRTC 推流。
 
 ## 1. 配置自定义 RTMP / RTMPS 推流
 

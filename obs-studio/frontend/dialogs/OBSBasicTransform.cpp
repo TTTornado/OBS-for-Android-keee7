@@ -111,8 +111,10 @@ OBSBasicTransform::OBSBasicTransform(OBSSceneItem item, OBSBasic *parent)
 	undo_data = std::string(obs_data_get_json(wrapper));
 
 	adjustSize();
+#ifndef __ANDROID__
 	setMinimumSize(size());
 	setMaximumSize(size());
+#endif
 }
 
 OBSBasicTransform::~OBSBasicTransform()

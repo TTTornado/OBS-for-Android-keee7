@@ -1,6 +1,6 @@
 # 音频设置
 
-OBS for Android 使用原生低延迟 **AAudio** 引擎采集麦克风、耳机和 USB 声卡音频，编码输出默认采用 FFmpeg AAC（`ffmpeg_aac`）。
+OBS for Android 使用原生低延迟 **AAudio** 引擎采集麦克风、耳机和 USB 声卡音频；音频编码器除默认的 FFmpeg AAC（`ffmpeg_aac`）外，还内置了音质更优的 **FDK-AAC（`libfdk_aac`）**，可在 **设置 → 输出（高级）→ 音频编码器** 中切换。
 
 ## 1. 全局音频设置
 

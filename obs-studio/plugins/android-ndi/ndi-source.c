@@ -710,6 +710,7 @@ OBS_MODULE_USE_DEFAULT_LOCALE("android-ndi", "en-US")
 
 bool obs_module_load(void)
 {
+	ndi_finder_init();
 	obs_register_source(&android_ndi_source_info);
 	android_ndi_register_output();
 	blog(LOG_INFO, "android-ndi: module loaded (input source + program output, dynamic libndi.so loader ready)");
@@ -718,5 +719,6 @@ bool obs_module_load(void)
 
 void obs_module_unload(void)
 {
+	ndi_finder_shutdown();
 	blog(LOG_INFO, "android-ndi: module unloaded");
 }

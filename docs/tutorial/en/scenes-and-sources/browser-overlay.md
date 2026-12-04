@@ -15,5 +15,6 @@
 
 ## 2. Audio Control & Touch Interaction
 
-* **Control audio via OBS**: Checking this reloads the page and routes WebView audio directly into the OBS **Audio Mixer** for independent volume and filter control. Note: cross-origin audio/video elements require the remote server to send valid CORS headers.
-* **Interact with Web Pages**: Select the Android Browser source and tap **Interact** on the quick toolbar to scroll, log in, or tap buttons using a single finger inside the interaction modal (multi-touch pinch zoom is not currently supported).
+* **Desktop Mode & Fit Width**: Enable **Desktop Mode** (sends desktop Client Hints with a 160 dpi viewport) and **Fit Width** when loading desktop-first web dashboards or chat widgets.
+* **Control audio via OBS**: Checking this reloads the page and routes WebView audio via JNI directly into the OBS **Audio Mixer** (preserving Web Audio sample rates) for independent volume and filter control. Note: cross-origin audio/video elements require the remote server to send valid CORS headers.
+* **Interact & Pinch-to-Zoom**: Select the Android Browser source and tap **Interact** on the quick toolbar to scroll, log in, tap buttons, use **two-finger pinch-to-zoom**, and navigate with built-in Back/Refresh controls.

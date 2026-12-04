@@ -6,6 +6,116 @@
 
 #include <obs.hpp>
 
+#ifdef __ANDROID__
+namespace {
+
+bool find_annexb_start_code(const uint8_t *data, size_t size, size_t from, size_t &sc_pos, size_t &nal_start)
+{
+	for (size_t i = from; i + 3 <= size; i++) {
+		if (data[i] == 0 && data[i + 1] == 0) {
+			if (data[i + 2] == 1) {
+				sc_pos = i;
+				nal_start = i + 3;
+				return true;
+			}
+			if (i + 4 <= size && data[i + 2] == 0 && data[i + 3] == 1) {
+				sc_pos = i;
+				nal_start = i + 4;
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+bool is_annexb_buffer(const uint8_t *data, size_t size)
+{
+	if (!data || size < 4)
+		return false;
+	return (data[0] == 0 && data[1] == 0 && data[2] == 1) ||
+	       (data[0] == 0 && data[1] == 0 && data[2] == 0 && data[3] == 1);
+}
+
+/* Ensure H.264/H.265 keyframes sent over WHIP carry in-band parameter sets
+ * without disturbing local recording muxers (e.g. hvc1 MP4) or moving an
+ * Access Unit Delimiter (AUD) away from the start of the access unit. */
+bool ensure_whip_keyframe_headers(struct encoder_packet *packet, std::vector<uint8_t> &out)
+{
+	if (!packet || !packet->keyframe || !packet->encoder || !packet->data || packet->size < 4)
+		return false;
+	const char *codec = obs_encoder_get_codec(packet->encoder);
+	if (!codec)
+		return false;
+	const bool is_hevc = strcmp(codec, "hevc") == 0;
+	const bool is_h264 = strcmp(codec, "h264") == 0;
+	if (!is_h264 && !is_hevc)
+		return false;
+
+	const uint8_t *data = packet->data;
+	const size_t size = packet->size;
+	bool has_vps = !is_hevc;
+	bool has_sps = false;
+	bool has_pps = false;
+	bool leading_aud = true;
+	size_t insert_offset = 0;
+
+	size_t sc_pos = 0, nal_start = 0;
+	if (!find_annexb_start_code(data, size, 0, sc_pos, nal_start))
+		return false;
+
+	while (nal_start < size) {
+		size_t next_sc = size, next_nal = size;
+		const bool has_next = find_annexb_start_code(data, size, nal_start, next_sc, next_nal);
+		const size_t nal_end = has_next ? next_sc : size;
+		if (nal_start < nal_end) {
+			const unsigned nal_type = is_hevc ? ((data[nal_start] >> 1) & 0x3F) : (data[nal_start] & 0x1F);
+			const bool is_aud = is_hevc ? (nal_type == 35) : (nal_type == 9);
+			if (leading_aud) {
+				if (is_aud)
+					insert_offset = nal_end;
+				else
+					leading_aud = false;
+			}
+			if (is_hevc) {
+				if (nal_type == 32)
+					has_vps = true;
+				else if (nal_type == 33)
+					has_sps = true;
+				else if (nal_type == 34)
+					has_pps = true;
+			} else {
+				if (nal_type == 7)
+					has_sps = true;
+				else if (nal_type == 8)
+					has_pps = true;
+			}
+		}
+		if (!has_next)
+			break;
+		sc_pos = next_sc;
+		nal_start = next_nal;
+	}
+
+	if (has_vps && has_sps && has_pps)
+		return false;
+
+	uint8_t *extra = nullptr;
+	size_t extra_size = 0;
+	if (!obs_encoder_get_extra_data(packet->encoder, &extra, &extra_size) || !is_annexb_buffer(extra, extra_size))
+		return false;
+
+	out.resize(extra_size + size);
+	if (insert_offset > 0)
+		memcpy(out.data(), data, insert_offset);
+	memcpy(out.data() + insert_offset, extra, extra_size);
+	if (insert_offset < size)
+		memcpy(out.data() + insert_offset + extra_size, data + insert_offset, size - insert_offset);
+	return true;
+}
+
+} // namespace
+#endif
+
 /*
  * Sets the maximum size for a video fragment. Effective range is
  * 576-1470, with a lower value equating to more packets created,
@@ -130,7 +240,15 @@ void WHIPOutput::Data(struct encoder_packet *packet)
 		rtp_config->timestamp = videoLayerState->rtpTimestamp;
 		int64_t duration = packet->dts_usec - videoLayerState->lastVideoTimestamp;
 
+#ifdef __ANDROID__
+		std::vector<uint8_t> patched;
+		if (ensure_whip_keyframe_headers(packet, patched))
+			Send(patched.data(), patched.size(), duration, video_track, video_sr_reporter);
+		else
+			Send(packet->data, packet->size, duration, video_track, video_sr_reporter);
+#else
 		Send(packet->data, packet->size, duration, video_track, video_sr_reporter);
+#endif
 
 		videoLayerState->sequenceNumber = rtp_config->sequenceNumber;
 		videoLayerState->lastVideoTimestamp = packet->dts_usec;
@@ -242,10 +360,25 @@ void WHIPOutput::ConfigureVideoTrack(std::string media_stream_id, std::string cn
 	packetizer->addToChain(video_sr_reporter);
 	packetizer->addToChain(std::make_shared<rtc::RtcpNackResponder>(video_nack_buffer_size));
 
+#ifdef __ANDROID__
+	/*
+	 * Pace at 2.5x the configured bitrate (floor 2 Mbps, no hard upper cap)
+	 * with a 2 ms interval to smooth keyframe bursts without starving or
+	 * backlogging high-bitrate streams. Skip fixed-rate pacing in unbounded
+	 * CQ mode (rate_mode == 0) where actual bitrate can exceed any fixed cap.
+	 */
+	const bool is_unbounded_cq =
+		obs_data_has_default_value(settings, "rate_mode") && obs_data_get_int(settings, "rate_mode") == 0;
+	if (video_bitrate > 0 && !is_unbounded_cq) {
+		const double pacing_bps = std::max(static_cast<double>(video_bitrate) * 2500.0, 2000000.0);
+		packetizer->addToChain(std::make_shared<rtc::PacingHandler>(pacing_bps, std::chrono::milliseconds(2)));
+	}
+#else
 	if (video_bitrate != 0) {
 		packetizer->addToChain(std::make_shared<rtc::PacingHandler>(static_cast<double>(video_bitrate * 10000),
 									    std::chrono::milliseconds(5)));
 	}
+#endif
 
 	video_track = peer_connection->addTrack(video_description);
 	video_track->setMediaHandler(packetizer);

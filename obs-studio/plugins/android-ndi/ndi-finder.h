@@ -21,8 +21,10 @@ struct ndi_discovered_source {
 
 /* Reference-counted shared background NDI finder (combines Android NsdManager
  * _ndi._tcp. peers + user extra_ips + NDIlib_find_instance_t). */
+void ndi_finder_init(void);
 void ndi_finder_acquire(void);
 void ndi_finder_release(void);
+void ndi_finder_shutdown(void);
 
 /* Updates per-source manual sender IP list (comma-separated, e.g. "192.168.1.50").
  * All active sources' IPs are merged & deduplicated so multiple NDI sources do not

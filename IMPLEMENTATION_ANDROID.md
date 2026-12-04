@@ -25,20 +25,25 @@ This document provides a technical overview of the architectural changes, hardwa
 #### 1.3 WebView Browser Source (`android-browser`)
 * **Rendering Path**: Hosts the Android System WebView in a dedicated virtual display and converts output to an OBS-compatible GPU texture.
 * **Zero-Copy Transparent Background**: In transparent mode, utilizes `ImageReader (RGBA_8888)` + `AHardwareBuffer` sampled via EGLImage. SurfaceFlinger compositing retains alpha transparency with zero CPU memory copying.
+* **JNI Audio Push & Desktop Mode**: Routes WebView audio directly through JNI (preserving Web Audio sample rates) and supports Desktop Mode (Client Hints + 160 dpi viewport) and two-finger pinch-to-zoom.
+
+#### 1.4 Camera2 GPU Zero-Copy & High-Speed Sessions (`android-camera`)
+* **GPU Zero-Copy Passthrough**: Routes Camera2 frames directly to GPU `SurfaceTexture` / OES textures by default, automatically falling back to CPU YUV conversion when color overrides, deinterlacing, or async filters are active.
+* **Java High-Speed Session Bridge (`ObsCameraHighSpeedHost`)**: Isolates Android constrained high-speed capture sessions asynchronously to unlock 60+ fps GPU passthrough matching the OBS canvas FPS, with optical lens labels and uninterrupted live zoom ratio control.
 
 ---
 
 ### 2. Media Streaming, Storage, and Ingestion
 
-#### 2.1 Scoped Storage & Direct Recording
-* **SAF & MediaStore Bridge**: Maps public paths (such as `Download/obs`) to seekable Android File Descriptors (FD).
-* **Native Direct I/O**: The OBS MP4 buffered writer streams directly into the granted file descriptor, finalizing MP4 container packaging in-place without intermediate staging copies.
-* **Capacity Probing**: Replaces POSIX `statvfs` with Android's `StatFs` service, enforcing a 50 MiB low-space safety floor while preventing false-positive "insufficient disk space" stops.
+#### 2.1 Scoped Storage, In-Process FFmpeg Muxer & Remux
+* **SAF & MediaStore Bridge**: Maps public paths (such as `Movies/OBS` and `Download/obs`) to seekable Android File Descriptors (FD) while preserving percent-encoded `content://` URIs.
+* **In-Process FFmpeg Muxer (`android-inproc-mux`) & `obs-webrtc`**: Because Android sandboxing forbids spawning an external `obs-ffmpeg-mux` subprocess, muxing runs directly in-process—unlocking outbound `SRT`, `RIST`, `HLS`, and `WHIP` (WebRTC with system CA certs) alongside `MKV`, `FLV`, `MP4`, `MOV`, `MPEG-TS`, Custom FFmpeg output, Replay Buffer, and SAF-aware **Remux Recordings**.
+* **Native Direct I/O & Capacity Probing**: Hybrid MP4/MOV writes directly into the granted FD in-place; POSIX `statvfs` is replaced with Android's `StatFs` enforcing a 50 MiB low-space safety floor.
 
 #### 2.2 High-Speed UVC Ingestion
-* **Decoupled Worker Threads**: Completely separates `libusb` event handling from frame parsing and assembly. Employs pre-allocated ring buffer pools with zero-copy ownership handoffs.
-* **Raw YUV Direct Assembly**: Extracts raw YUV (YUYV / NV12) directly from standard bulk payload packets and submits frames straight into OBS GPU texture conversion.
-* **Stall Watchdog & Automatic Recovery**: Monitors valid video frame cadence. If frame arrival stalls or USB endpoints halt, the pipeline automatically clears halts and renegotiates connections cleanly.
+* **Dual-Backend & Decoupled Worker Threads**: Supports Built-in Native (`libusb`) and Android-hardened `libuvc 0.0.9` backends with pre-allocated ring buffer pools and zero-copy ownership handoffs.
+* **Raw YUV, Planar MJPEG & H.264/HEVC Hardware Decode**: Assembles raw YUV (`YUYV` / `UYVY` / `NV12` / `P010`), decodes YCbCr/Gray MJPEG directly to planar YUV (with BGRA fallback), and hardware-decodes compressed UVC `H.264` / `HEVC` streams via `uvc-codec-dec` (MediaCodec).
+* **Timestamp Smoother & Stall Watchdog**: Uses a critically damped 2nd-order PI batch timestamp smoother (`uvc-ts-smoother`) with a 2-frame latency budget (or opt-in unbuffered direct mode) plus an endpoint stall watchdog for automatic recovery.
 
 ---
 
@@ -52,6 +57,10 @@ This document provides a technical overview of the architectural changes, hardwa
 #### 3.2 Qt Window Coordinates & IME Handling
 * **Unified Window Geometry**: Standardizes parent and preview coordinates using `getLocationInWindow`, eliminating alignment offsets across fullscreen, split-screen, and floating window modes.
 * **IME Event De-duplication**: Filters redundant `showSoftInput` request storms triggered by certain soft keyboard backspace events while keeping text, cursor, and selection state fully synchronized.
+
+#### 3.3 External HDMI/DP Presentation, obs-websocket & Lua Scripting
+* **External Display Presentation (`ObsPresentationHost`)**: Drives full-screen projectors directly on external HDMI/DP displays with saved display identity, while keeping draggable windowed projectors and Floating Stats above `OBSBasic` on activation.
+* **Automation & Remote Control**: Bundles **obs-websocket**, **LuaJIT / `obslua`** (`libobs-scripting` + `libobslua` verified via APK `DT_NEEDED` checks), and the Android **Automatic Scene Switcher**.
 
 ---
 
@@ -102,22 +111,25 @@ Kept behaviour: MANIFEST SHA-256 verification (extraction path only), atomic dir
 * **渲染路径**：在独立虚拟显示屏中托管 Android 系统 WebView，通过 GPU 纹理回传给 OBS。
 * **零拷贝透明支持**：
   * 透明模式下通过 `ImageReader (RGBA_8888)` + `AHardwareBuffer` 经 EGLImage 直接采样，利用底层 SurfaceFlinger GPU 合成保留 Alpha 通道，实现零 CPU 内存拷贝；
-  * 支持自定义 CSS 注入、帧率上限限制与基础触摸事件转发。
+  * 支持桌面模式（Client Hints + 160 dpi 视口）、自定义 CSS、双指缩放交互及 JNI 音频直推（保留 Web Audio 原始采样率）。
+
+#### 1.4 内置摄像头 GPU 零拷贝与高速会话 (`android-camera`)
+* **GPU 零拷贝直通**：默认将 Camera2 画面直通至 GPU `SurfaceTexture` / OES 纹理，大幅降低 CPU 占用与延迟；存在色彩覆盖、反交错、异步滤镜或设备不支持时自动回退 CPU 转换。
+* **Java 高速会话桥接 (`ObsCameraHighSpeedHost`)**：异步隔离 Android 受限高速采集会话，在画布 ≥ 60 fps 时自动启用 60+ fps GPU 直通，并支持光学焦段标签与无中断实时变焦倍率调节。
 
 ---
 
 ### 2. 媒体流传输与存储适配
 
-#### 2.1 存储与分区存储 (Scoped Storage)
-* **SAF / MediaStore 桥接**：新增存储桥接模块，将公共文档路径（如 `Download/obs`）映射为系统可 seek 的文件描述符 (File Descriptor)。
-* **原生写入优化**：OBS MP4 缓冲写入器通过一次 JNI 传递直接操作底层文件描述符，录制结束原地完成封装，无需在临时私有目录下二度转存。
-* **容量检测容错**：通过 `StatFs` 直接查询实际存储卷剩余空间，设立 50 MiB 安全保护阈值，修复标准 POSIX `statvfs` 在 Android SAF URI 下返回容量为 0 导致录像误判中断的问题。
+#### 2.1 存储、进程内 FFmpeg 封装器与重封装
+* **SAF / MediaStore 桥接**：将公共文档路径（如 `Movies/OBS`、`Download/obs`）映射为系统可 seek 的文件描述符 (FD)，并完整保留 `content://` URI 的百分号编码。
+* **进程内 FFmpeg 封装器 (`android-inproc-mux`) 与 `obs-webrtc`**：绕开 Android 沙箱禁止拉起 `obs-ffmpeg-mux` 子进程的限制，在进程内直接完成封装——全面打通 `SRT`、`RIST`、`HLS` 与 `WHIP`（WebRTC，接入系统 CA 证书）推流，以及 `MKV`、`FLV`、`MP4`、`MOV`、`MPEG-TS`、自定义 FFmpeg 录制、回放缓存和适配 SAF 的**录像重封装（Remux）**。
+* **原生写入与容量检测**：Hybrid MP4/MOV 原地写入授权 FD；通过 `StatFs` 替代 `statvfs` 并设立 50 MiB 安全保护阈值。
 
 #### 2.2 UVC 采集卡高速数据通道
-* **双线程解耦设计**：`libusb` 事件接收线程与数据包解析线程完全解耦，预分配内存缓冲池，避免在传输回调中执行耗时拷贝。
-* **Raw YUV (YUYV / NV12) 快速通路**：
-  * 依据 UVC 标准载荷结构直接重组 YUV 帧，并保持 NV12/YUYV 格式直入 OBS GPU 纹理转换队列；
-  * 智能断流看门狗：监控有效视频帧率，当持续多秒无有效帧到达或 USB 端点卡死时，自动排空 USB 管道并执行限频软重置恢复。
+* **双后端与双线程解耦**：支持内置原生（`libusb`）与 Android 加固版 `libuvc 0.0.9` 双后端，采用预分配环形缓冲池零拷贝交接所有权。
+* **原生 YUV、平面 MJPEG 与 H.264/HEVC 硬解**：支持 `YUYV` / `UYVY` / `NV12` / `P010` 重组、YCbCr/灰度 MJPEG 直出平面 YUV（含 BGRA 回退）以及基于 MediaCodec 的 UVC `H.264` / `HEVC` 硬件解码（`uvc-codec-dec`）。
+* **时间戳平滑与断流看门狗**：采用临界阻尼二阶 PI 批量帧时间戳平滑器（`uvc-ts-smoother`，默认 2 帧预算，可选低延迟直出）并内置端点卡死自动重连看门狗。
 
 ---
 
@@ -135,6 +147,10 @@ Kept behaviour: MANIFEST SHA-256 verification (extraction path only), atomic dir
 #### 3.2 坐标几何与输入法适配
 * **统一坐标系统**：统一采用 `getLocationInWindow` 作为基准窗口坐标系计算，将 Qt 界面位置与 Android 原生父容器精准对齐，彻底解决悬浮小窗与分屏拖拽时的画面错位问题。
 * **软键盘优化**：针对部分输入法软键盘退格时多余触发的显示请求进行针对性防护，并完善光标手柄的焦点清理机制。
+
+#### 3.3 外接 HDMI/DP 投影、obs-websocket 与 Lua 脚本
+* **外接显示器投影 (`ObsPresentationHost`)**：通过 Android `Presentation` 直接驱动外接 HDMI/DP 显示器输出全屏投影并记忆显示器身份；窗口投影与独立悬浮统计窗口在主界面激活时保持置顶并支持拖拽。
+* **远程控制与脚本自动化**：内置 **obs-websocket**、**LuaJIT / `obslua`**（`libobs-scripting` 与 `libobslua` 随包打包并通过 APK `DT_NEEDED` 校验）以及 Android **自动场景切换器**。
 
 ---
 

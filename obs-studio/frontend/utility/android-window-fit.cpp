@@ -8,6 +8,7 @@
 #include <QGuiApplication>
 #include <QJniEnvironment>
 #include <QJniObject>
+#include <QMainWindow>
 #include <QPoint>
 #include <QScreen>
 #include <QWidget>
@@ -109,7 +110,19 @@ QRect androidAvailableWindowRect(const QWidget *w)
 	// mode. QScreen alone may still describe the complete tablet display.
 	const QWidget *parent = w->parentWidget();
 	const QWidget *host = parent ? parent->window() : nullptr;
-	const QRect hostRect = host ? QRect(host->mapToGlobal(QPoint()), host->size()) : QRect();
+	if (!host || host == w) {
+		if (QWidget *active = QApplication::activeWindow(); active && active != w) {
+			host = active->window();
+		} else {
+			for (QWidget *top : QApplication::topLevelWidgets()) {
+				if (top && top != w && top->isVisible() && qobject_cast<QMainWindow *>(top)) {
+					host = top;
+					break;
+				}
+			}
+		}
+	}
+	const QRect hostRect = (host && host->isVisible()) ? QRect(host->mapToGlobal(QPoint()), host->size()) : QRect();
 	const QMargins safe = host ? obsAndroidWindowSafeMargins(host)
 				   : obsAndroidWindowSafeMargins(nullptr, scr);
 	return applySafeRect(scr->availableGeometry(), hostRect, safe, false);
@@ -177,8 +190,16 @@ AndroidFitResult androidFitTopLevelToScreen(QWidget *w)
 	if (w->isFullScreen() || (!isDialog && before == scr->geometry().size()))
 		return r;
 
+	const QSize scrSize = scr->geometry().size();
+	const QSize qpaStretched(qMin(scrSize.width(), w->maximumWidth()),
+				 qMin(scrSize.height(), w->maximumHeight()));
+	const bool stretchedByQpa = isDialog && (before == scrSize ||
+						 (before == qpaStretched &&
+						  (before.width() == scrSize.width() ||
+						   before.height() == scrSize.height())));
+
 	QSize target = before;
-	if (isDialog && before == scr->geometry().size()) {
+	if (stretchedByQpa) {
 		const QSize hint = w->sizeHint();
 		if (hint.isValid())
 			target = hint;
@@ -188,10 +209,24 @@ AndroidFitResult androidFitTopLevelToScreen(QWidget *w)
 	if (target.height() > maxSize.height())
 		target.setHeight(maxSize.height());
 
-	if (target == before && !(isDialog && before == scr->geometry().size()))
-		return r; /* 本来就装得下，不动 */
+	const bool outOfBounds = isDialog && w->isVisible() && !avail.contains(w->frameGeometry());
+	if (target == before && !stretchedByQpa && !outOfBounds)
+		return r; /* 本来就装得下且在可用区内，不动 */
 
-	w->resize(target);
+	/* 对于有根布局的 QDialog，若 .ui/源码写死了超过屏幕可用区的 minimumSize（如
+	 * OAuthLogin 400x400、OBSMissingFiles 700x320、SettingsDialog minW=675），
+	 * 先把窗口自身的 minimumSize 压到 maxSize 以内再尝试 resize；若内部控件本身
+	 * 仍然撑大，则 after != target，由调用方自动套 QScrollArea。
+	 * 无根布局的绝对定位对话框不在此处放宽，由调用方先套 QScrollArea 避免裁切。 */
+	if (isDialog && w->layout() != nullptr) {
+		const int minW = qMin(w->minimumWidth(), maxSize.width());
+		const int minH = qMin(w->minimumHeight(), maxSize.height());
+		if (minW != w->minimumWidth() || minH != w->minimumHeight())
+			w->setMinimumSize(minW, minH);
+	}
+
+	if (target != before)
+		w->resize(target);
 	const QSize after = w->size();
 
 	/* 装不下时别居中：居中会算出负的 y，标题栏跑出屏外、底部依旧点不到。

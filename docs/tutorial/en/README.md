@@ -14,23 +14,23 @@ Welcome to **OBS for Android**! This community port brings OBS Studio v33 to And
 
 ### Scenes & Sources
 * [Scene Management](scenes-and-sources/scene-management.md) — Source layering, Studio Mode, transitions, and filters
-* [Camera & Screen Capture](scenes-and-sources/camera-and-screen.md) — MediaProjection single-app sharing, Camera2 (Flip Camera), and Nikon Z Series
-* [USB/UVC Capture Cards](scenes-and-sources/usb-uvc-capture.md) — USB permission, MJPEG/YUV modes, low latency, and auto-reconnect
-* [Android Browser & Chat Overlays](scenes-and-sources/browser-overlay.md) — Transparent WebView overlays, custom CSS, audio control, and touch interaction
-* [Network Media Sources](scenes-and-sources/network-media-source.md) — Local playback and SRT / RIST / RTSP / HLS stream ingestion
+* [Camera & Screen Capture](scenes-and-sources/camera-and-screen.md) — MediaProjection single-app sharing & touch cursor, Camera2 GPU zero-copy & 60+ fps zoom, and Nikon Z Series
+* [USB/UVC Capture Cards](scenes-and-sources/usb-uvc-capture.md) — USB permission, MJPEG/H.264/HEVC/YUV modes, low-latency smoothing, and auto-reconnect
+* [Android Browser & Chat Overlays](scenes-and-sources/browser-overlay.md) — Transparent WebView overlays, Desktop Mode, custom CSS, audio control, and pinch-to-zoom interaction
+* [Network Media Sources & Media Playlist](scenes-and-sources/network-media-source.md) — Local playback, SAF folder playlists, and SRT / RIST / RTSP / HLS stream ingestion
 
 ### Streaming & Recording
-* [RTMP / SRT Streaming & Protocols](streaming-and-recording/rtmp-and-srt.md) — Custom RTMP/RTMPS streaming and ingest vs. output protocol scope
+* [RTMP / SRT / WHIP Streaming & Protocols](streaming-and-recording/rtmp-and-srt.md) — Multi-protocol RTMP(S), SRT, RIST, WHIP, and HLS streaming with network resilience
 * [Video Encoders](streaming-and-recording/video-encoders.md) — MediaCodec H.264/HEVC/AV1/VP9 vs. software encoder selection and bitrates
-* [Audio Settings](streaming-and-recording/audio-settings.md) — AAudio input presets, exclusive/low-latency modes, and RNNoise filters
-* [Local Recording](streaming-and-recording/local-recording.md) — Hybrid MP4/MOV, SAF shared-folder recording, and gallery access
+* [Audio Settings](streaming-and-recording/audio-settings.md) — AAudio input presets, exclusive/low-latency modes, FDK-AAC, and RNNoise filters
+* [Local Recording](streaming-and-recording/local-recording.md) — Hybrid MP4/MOV, in-process full mux containers, Remux Recordings, and SAF shared storage
 * [Background Keep-Alive Guide](streaming-and-recording/background-keepalive.md) — Foreground service behavior and battery-optimization whitelist steps
 
 ### Advanced
 * [HDR & Color Spaces](advanced/hdr-and-colorspace.md) — Rec. 2100 PQ/HLG, P010 hardware vs. I010 software encoding, and SDR white level
 * [Hardware Encoding](advanced/hardware-encoding.md) — Zero-copy EGL Surface architecture, CBR/VBR/CQ, and ADB verification
 * [Performance & Power Optimization](advanced/performance-and-power.md) — Partial dirty-region rendering, resolution/FPS trade-offs, and cooling/PD power
-* [NDI® LAN I/O & Scene Recipes](advanced/ndi-and-recipes.md) — Importing `libndi.so`, wireless NDI® workflows, and 3 ready-to-use setups
+* [NDI®, Projectors & Automation](advanced/ndi-and-recipes.md) — Importing `libndi.so`, external HDMI/DP projectors, obs-websocket, Lua scripts, and 3 scene recipes
 
 ### Compatibility
 * [SoC & Encoder Support](compatibility/soc-and-encoders.md) — How mobile chips differ across H.264, HEVC Main10, AV1, and Full color range
@@ -44,6 +44,6 @@ Welcome to **OBS for Android**! This community port brings OBS Studio v33 to And
 * [Logs & Bug Reporting](troubleshooting/logs-and-feedback.md) — In-app logs, `adb logcat`, and Plugin Manager diagnostics
 
 ### Project
-* [Changelog](project/changelog.md) — Summary of v0.2.5, v0.2.6, v0.2.7, v0.2.8, v0.2.9, v0.2.10, and v0.2.11 milestones
+* [Changelog](project/changelog.md) — Summary of v0.2.5 through v0.3.0 milestones
 * [Contributing](project/contributing.md) — Bug report checklist, PR rules, and log sanitization
 * [Licenses & Notices](project/license.md) — GPL-2.0-or-later, third-party dependencies, and trademark notices

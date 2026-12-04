@@ -7174,7 +7174,6 @@ static obs_properties_t *uvc_properties(void *data)
 	obs_property_t *res_list = obs_properties_add_list(props, "device_resolution", obs_module_text("Resolution"),
 							   OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_STRING);
 	obs_property_list_add_string(res_list, obs_module_text("Resolution.Auto"), "");
-	obs_property_set_long_description(res_list, obs_module_text("Resolution.Description"));
 	obs_property_set_modified_callback2(res_list, on_resolution_change, s);
 
 	obs_property_t *w_prop = obs_properties_add_int(props, "width", obs_module_text("Width"), 16, 7680, 2);
@@ -7185,7 +7184,6 @@ static obs_properties_t *uvc_properties(void *data)
 	obs_property_t *fps_list = obs_properties_add_list(props, "device_interval", obs_module_text("FrameRate"),
 							   OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
 	obs_property_list_add_int(fps_list, obs_module_text("FrameRate.Auto"), 0);
-	obs_property_set_long_description(fps_list, obs_module_text("FrameRate.Description"));
 	obs_property_set_modified_callback(fps_list, on_interval_change);
 
 	obs_properties_add_int(props, "fps", obs_module_text("Fps"), 1, 240, 1);

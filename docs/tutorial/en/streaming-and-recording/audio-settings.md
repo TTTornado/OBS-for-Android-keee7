@@ -1,6 +1,6 @@
 # Audio Settings
 
-OBS for Android captures microphones, headsets, and USB audio interfaces via native low-latency **AAudio**, and encodes output audio with FFmpeg AAC (`ffmpeg_aac`).
+OBS for Android captures microphones, headsets, and USB audio interfaces via native low-latency **AAudio**, and supports both the default FFmpeg AAC (`ffmpeg_aac`) and higher-quality **FDK-AAC (`libfdk_aac`)** audio encoders under **Settings → Output (Advanced) → Audio Encoder**.
 
 ## 1. Global Audio Settings
 

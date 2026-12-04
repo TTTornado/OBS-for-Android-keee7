@@ -75,14 +75,14 @@ export default withMermaid(
                 { text: '摄像头与屏幕采集', link: '/scenes-and-sources/camera-and-screen' },
                 { text: 'USB/UVC 采集卡', link: '/scenes-and-sources/usb-uvc-capture' },
                 { text: '安卓浏览器与弹幕叠加', link: '/scenes-and-sources/browser-overlay' },
-                { text: '网络媒体源', link: '/scenes-and-sources/network-media-source' },
+                { text: '网络媒体源与播放列表', link: '/scenes-and-sources/network-media-source' },
               ],
             },
             {
               text: '直播与录制',
               collapsed: false,
               items: [
-                { text: 'RTMP / SRT', link: '/streaming-and-recording/rtmp-and-srt' },
+                { text: 'RTMP / SRT / WHIP 推流', link: '/streaming-and-recording/rtmp-and-srt' },
                 { text: '视频编码器', link: '/streaming-and-recording/video-encoders' },
                 { text: '音频设置', link: '/streaming-and-recording/audio-settings' },
                 { text: '本地录制', link: '/streaming-and-recording/local-recording' },
@@ -96,7 +96,7 @@ export default withMermaid(
                 { text: 'HDR 与色彩空间', link: '/advanced/hdr-and-colorspace' },
                 { text: '硬件编码', link: '/advanced/hardware-encoding' },
                 { text: '性能与功耗优化', link: '/advanced/performance-and-power' },
-                { text: 'NDI® 局域网收发与场景配方', link: '/advanced/ndi-and-recipes' },
+                { text: 'NDI®、投影与自动化', link: '/advanced/ndi-and-recipes' },
               ],
             },
             {
@@ -213,14 +213,14 @@ export default withMermaid(
                 { text: 'Camera & Screen Capture', link: '/en/scenes-and-sources/camera-and-screen' },
                 { text: 'USB/UVC Capture Cards', link: '/en/scenes-and-sources/usb-uvc-capture' },
                 { text: 'Android Browser & Overlays', link: '/en/scenes-and-sources/browser-overlay' },
-                { text: 'Network Media Sources', link: '/en/scenes-and-sources/network-media-source' },
+                { text: 'Media Sources & Playlists', link: '/en/scenes-and-sources/network-media-source' },
               ],
             },
             {
               text: 'Streaming & Recording',
               collapsed: false,
               items: [
-                { text: 'RTMP / SRT', link: '/en/streaming-and-recording/rtmp-and-srt' },
+                { text: 'RTMP / SRT / WHIP', link: '/en/streaming-and-recording/rtmp-and-srt' },
                 { text: 'Video Encoders', link: '/en/streaming-and-recording/video-encoders' },
                 { text: 'Audio Settings', link: '/en/streaming-and-recording/audio-settings' },
                 { text: 'Local Recording', link: '/en/streaming-and-recording/local-recording' },
@@ -234,7 +234,7 @@ export default withMermaid(
                 { text: 'HDR & Color Spaces', link: '/en/advanced/hdr-and-colorspace' },
                 { text: 'Hardware Encoding', link: '/en/advanced/hardware-encoding' },
                 { text: 'Performance & Power', link: '/en/advanced/performance-and-power' },
-                { text: 'NDI® LAN I/O & Recipes', link: '/en/advanced/ndi-and-recipes' },
+                { text: 'NDI®, Projectors & Scripts', link: '/en/advanced/ndi-and-recipes' },
               ],
             },
             {

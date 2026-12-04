@@ -19,6 +19,7 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QElapsedTimer>
+#include <QFormLayout>
 #include <QGestureEvent>
 #include <QGridLayout>
 #include <QGuiApplication>
@@ -36,7 +37,9 @@
 #include <QScrollBar>
 #include <QScroller>
 #include <QScrollerProperties>
+#include <QSizeGrip>
 #include <QSlider>
+#include <QStyle>
 #include <QTextEdit>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -59,21 +62,85 @@
  * 2) resize() 受控件最小尺寸约束（minimumSize / 布局的 minimumSizeHint）。
  *    压不下去时"实际"会大于"目标"——日志里两个数都打出来，一眼能看出是不是被挡住了。
  *    那种情况需要单独处理（内部套 QScrollArea，或放宽布局约束）。 */
+static QScroller *flickScrollerForArea(QAbstractScrollArea *area);
+
+static QSize layoutlessDialogContentSize(const QDialog *dlg)
+{
+	if (!dlg)
+		return {};
+	const QList<QWidget *> children = dlg->findChildren<QWidget *>(Qt::FindDirectChildrenOnly);
+	if (children.isEmpty())
+		return {};
+	QRect bounds;
+	for (const QWidget *cw : children) {
+		if (!cw || cw->isWindow())
+			continue;
+		const QRect g = cw->geometry();
+		if (g.isValid())
+			bounds = bounds.isEmpty() ? g : bounds.united(g);
+	}
+	if (bounds.isEmpty())
+		return dlg->size();
+	const int padX = qMax(0, bounds.left());
+	const int padY = qMax(0, bounds.top());
+	return QSize(qMax(dlg->width(), bounds.right() + padX + 1),
+		     qMax(dlg->height(), bounds.bottom() + padY + 1));
+}
+
 static bool wrapOversizedDialogInScrollArea(QWidget *w)
 {
 	auto *dlg = qobject_cast<QDialog *>(w);
 	if (!dlg || dlg->property("_obsAndroidScrollWrapped").toBool())
 		return false;
+
 	QLayout *oldLayout = dlg->layout();
-	if (!oldLayout)
-		return false;
-
-	dlg->setProperty("_obsAndroidScrollWrapped", true);
-
+	const bool dlgVisible = dlg->isVisible();
 	QWidget *container = new QWidget();
 	QDialogButtonBox *pinnedButtons = nullptr;
+	bool resizableContent = true;
 
-	if (auto *oldGrid = qobject_cast<QGridLayout *>(oldLayout)) {
+	auto reparentPreservingVisibility = [dlgVisible](QWidget *cw, QWidget *newParent) {
+		if (!cw)
+			return;
+		const bool keepVisible = !cw->isHidden();
+		cw->setParent(newParent);
+		if (keepVisible && dlgVisible)
+			cw->show();
+	};
+	auto reparentItemPreservingVisibility = [&](auto &&self, QLayoutItem *it, QWidget *newParent) -> void {
+		if (!it)
+			return;
+		if (QWidget *cw = it->widget()) {
+			reparentPreservingVisibility(cw, newParent);
+		} else if (QLayout *sub = it->layout()) {
+			for (int i = 0; i < sub->count(); ++i)
+				self(self, sub->itemAt(i), newParent);
+		}
+	};
+
+	if (!oldLayout) {
+		/* 无根布局的绝对定位对话框（例如 obs-websocket 的 ConnectInfo）：
+		 * 将所有直接子控件按原坐标迁入固定尺寸容器并套入 QScrollArea，
+		 * 避免压小窗口时直接裁切内容或因无滚动区而溢出屏幕不可操作。 */
+		const QList<QWidget *> children = dlg->findChildren<QWidget *>(Qt::FindDirectChildrenOnly);
+		QList<QWidget *> movable;
+		for (QWidget *cw : children) {
+			if (cw && !cw->isWindow() && !qobject_cast<QSizeGrip *>(cw))
+				movable.push_back(cw);
+		}
+		if (movable.isEmpty()) {
+			delete container;
+			return false;
+		}
+		const QSize contentSize = layoutlessDialogContentSize(dlg);
+		container->setFixedSize(contentSize);
+		for (QWidget *cw : movable) {
+			const QRect geo = cw->geometry();
+			reparentPreservingVisibility(cw, container);
+			cw->setGeometry(geo);
+		}
+		resizableContent = false;
+	} else if (auto *oldGrid = qobject_cast<QGridLayout *>(oldLayout)) {
 		struct GridEntry {
 			QLayoutItem *item;
 			int r, c, rs, cs;
@@ -99,16 +166,84 @@ static bool wrapOversizedDialogInScrollArea(QWidget *w)
 		newGrid->setHorizontalSpacing(oldGrid->horizontalSpacing());
 		newGrid->setVerticalSpacing(oldGrid->verticalSpacing());
 		for (const auto &e : entries) {
-			if (QWidget *cw = e.item->widget())
-				cw->setParent(container);
-			newGrid->addItem(e.item, e.r, e.c, e.rs, e.cs, e.item->alignment());
+			reparentItemPreservingVisibility(reparentItemPreservingVisibility, e.item, container);
+			if (QLayout *sub = e.item->layout()) {
+				sub->setParent(nullptr);
+				newGrid->addLayout(sub, e.r, e.c, e.rs, e.cs, e.item->alignment());
+			} else {
+				newGrid->addItem(e.item, e.r, e.c, e.rs, e.cs, e.item->alignment());
+			}
 		}
+		delete oldLayout;
+	} else if (auto *oldForm = qobject_cast<QFormLayout *>(oldLayout)) {
+		struct FormRow {
+			QLayoutItem *label = nullptr;
+			QLayoutItem *field = nullptr;
+			QLayoutItem *spanning = nullptr;
+		};
+		QList<FormRow> rows;
+		const int rowCount = oldForm->rowCount();
+		rows.reserve(rowCount);
+		for (int row = 0; row < rowCount; ++row) {
+			QFormLayout::TakeRowResult taken = oldForm->takeRow(0);
+			if (!pinnedButtons && taken.labelItem && !taken.fieldItem) {
+				if (auto *bb = qobject_cast<QDialogButtonBox *>(taken.labelItem->widget())) {
+					pinnedButtons = bb;
+					delete taken.labelItem;
+					continue;
+				}
+			}
+			if (!pinnedButtons && !taken.labelItem && taken.fieldItem) {
+				if (auto *bb = qobject_cast<QDialogButtonBox *>(taken.fieldItem->widget())) {
+					pinnedButtons = bb;
+					delete taken.fieldItem;
+					continue;
+				}
+			}
+			FormRow fr;
+			if (taken.labelItem && !taken.fieldItem)
+				fr.spanning = taken.labelItem;
+			else {
+				fr.label = taken.labelItem;
+				fr.field = taken.fieldItem;
+			}
+			rows.push_back(fr);
+		}
+		auto *newForm = new QFormLayout(container);
+		newForm->setContentsMargins(oldForm->contentsMargins());
+		newForm->setHorizontalSpacing(oldForm->horizontalSpacing());
+		newForm->setVerticalSpacing(oldForm->verticalSpacing());
+		newForm->setRowWrapPolicy(oldForm->rowWrapPolicy());
+		newForm->setFieldGrowthPolicy(oldForm->fieldGrowthPolicy());
+		newForm->setFormAlignment(oldForm->formAlignment());
+		newForm->setLabelAlignment(oldForm->labelAlignment());
+		auto addFormItem = [&](int row, QFormLayout::ItemRole role, QLayoutItem *it) {
+			if (!it)
+				return;
+			reparentItemPreservingVisibility(reparentItemPreservingVisibility, it, container);
+			if (QLayout *sub = it->layout()) {
+				sub->setParent(nullptr);
+				newForm->setLayout(row, role, sub);
+			} else {
+				newForm->setItem(row, role, it);
+			}
+		};
+		for (int r = 0; r < rows.size(); ++r) {
+			if (rows[r].spanning) {
+				addFormItem(r, QFormLayout::SpanningRole, rows[r].spanning);
+			} else {
+				addFormItem(r, QFormLayout::LabelRole, rows[r].label);
+				addFormItem(r, QFormLayout::FieldRole, rows[r].field);
+			}
+		}
+		delete oldLayout;
 	} else {
 		auto *oldBox = qobject_cast<QBoxLayout *>(oldLayout);
 		auto *newBox = new QBoxLayout(oldBox ? oldBox->direction() : QBoxLayout::TopToBottom, container);
 		newBox->setContentsMargins(oldLayout->contentsMargins());
 		newBox->setSpacing(oldLayout->spacing());
 		while (oldLayout->count() > 0) {
+			const int stretch = oldBox ? oldBox->stretch(0) : 0;
 			QLayoutItem *it = oldLayout->takeAt(0);
 			if (!it)
 				continue;
@@ -119,36 +254,85 @@ static bool wrapOversizedDialogInScrollArea(QWidget *w)
 					continue;
 				}
 			}
-			if (QWidget *cw = it->widget())
-				cw->setParent(container);
-			newBox->addItem(it);
+			reparentItemPreservingVisibility(reparentItemPreservingVisibility, it, container);
+			if (QLayout *sub = it->layout()) {
+				sub->setParent(nullptr);
+				newBox->addLayout(sub, stretch);
+			} else {
+				newBox->addItem(it);
+				if (stretch > 0)
+					newBox->setStretch(newBox->count() - 1, stretch);
+			}
 		}
+		delete oldLayout;
 	}
 
-	delete oldLayout;
+	dlg->setProperty("_obsAndroidScrollWrapped", true);
 
 	QScrollArea *scroll = new QScrollArea(dlg);
-	scroll->setWidgetResizable(true);
+	scroll->setWidgetResizable(resizableContent);
 	scroll->setFrameShape(QFrame::NoFrame);
+	if (!resizableContent)
+		scroll->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
 	scroll->setWidget(container);
+	flickScrollerForArea(scroll);
 
 	QVBoxLayout *root = new QVBoxLayout(dlg);
 	root->setContentsMargins(0, 0, 0, 0);
 	root->setSpacing(0);
 	root->addWidget(scroll, 1);
 	if (pinnedButtons) {
-		pinnedButtons->setParent(dlg);
+		reparentPreservingVisibility(pinnedButtons, dlg);
 		QVBoxLayout *btnWrap = new QVBoxLayout();
 		btnWrap->setContentsMargins(8, 4, 8, 8);
 		btnWrap->addWidget(pinnedButtons);
 		root->addLayout(btnWrap);
 	}
+	if (dlgVisible) {
+		container->show();
+		scroll->show();
+	}
 	dlg->setMinimumSize(0, 0);
+	dlg->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+	if (!resizableContent) {
+		const int sbExtent = dlg->style() ? dlg->style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, scroll)
+						  : 16;
+		const int pad = qMax(sbExtent + 4, 16);
+		if (dlg->width() < container->width() + pad)
+			dlg->resize(container->width() + pad, dlg->height());
+	}
 	return true;
 }
 
 static void clampTopLevelToScreen(QWidget *w)
 {
+	if (!w || w->property("_obsAndroidClamping").toBool())
+		return;
+	w->setProperty("_obsAndroidClamping", true);
+	struct ClampReset {
+		QPointer<QWidget> target;
+		~ClampReset()
+		{
+			if (target)
+				target->setProperty("_obsAndroidClamping", false);
+		}
+	} guard{w};
+
+	/* 无根布局的绝对定位 QDialog（如 obs-websocket ConnectInfo）：
+	 * 若子控件总尺寸超出屏幕可用区，先套 QScrollArea 再压尺寸，防止直接裁切。 */
+	if (auto *dlg = qobject_cast<QDialog *>(w);
+	    dlg && !dlg->layout() && !dlg->property("_obsAndroidScrollWrapped").toBool()) {
+		const QRect avail = androidAvailableWindowRect(dlg);
+		if (!avail.isEmpty()) {
+			const int margin = 8;
+			const QSize maxSize(OBSAndroidLayout::fitLimit(avail.width(), margin),
+					    OBSAndroidLayout::fitLimit(avail.height(), margin));
+			const QSize content = layoutlessDialogContentSize(dlg);
+			if (content.width() > maxSize.width() || content.height() > maxSize.height())
+				wrapOversizedDialogInScrollArea(dlg);
+		}
+	}
+
 	AndroidFitResult r = androidFitTopLevelToScreen(w);
 	if (!r.resized)
 		return; /* 尺寸已经合适（或本来就不该压），不产生任何可见动作 */
@@ -809,13 +993,39 @@ protected:
 			if (ev->type() == QEvent::Show) {
 				if (pw->windowType() == Qt::Popup)
 					fitAndroidPopup(pw);
-				QTimer::singleShot(0, pw, [pw] {
-					if (pw->windowType() == Qt::Popup) {
-						fitAndroidPopup(pw);
+				QPointer<QWidget> safePw(pw);
+				QTimer::singleShot(0, pw, [safePw] {
+					if (!safePw)
+						return;
+					if (safePw->windowType() == Qt::Popup) {
+						fitAndroidPopup(safePw);
 						return;
 					}
-					clampTopLevelToScreen(pw);
+					clampTopLevelToScreen(safePw);
 				});
+			}
+			break;
+		}
+		case QEvent::Resize: {
+			auto *pw = qobject_cast<QWidget *>(watched);
+			if (pw && pw->isWindow() && pw->isVisible() && pw->inherits("QDialog") &&
+			    pw != static_cast<OBSApp *>(qApp)->GetMainWindow() &&
+			    !pw->property("_obsAndroidClamping").toBool() &&
+			    !pw->property("_obsAndroidClampScheduled").toBool()) {
+				const QRect avail = androidAvailableWindowRect(pw);
+				if (!avail.isEmpty() &&
+				    (pw->width() > avail.width() || pw->height() > avail.height() ||
+				     !avail.contains(pw->frameGeometry()))) {
+					pw->setProperty("_obsAndroidClampScheduled", true);
+					QPointer<QWidget> safePw(pw);
+					QTimer::singleShot(0, pw, [safePw] {
+						if (!safePw)
+							return;
+						safePw->setProperty("_obsAndroidClampScheduled", false);
+						if (safePw->isVisible())
+							clampTopLevelToScreen(safePw);
+					});
+				}
 			}
 			break;
 		}

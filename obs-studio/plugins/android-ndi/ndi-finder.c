@@ -20,6 +20,7 @@ static pthread_cond_t g_finder_cond = PTHREAD_COND_INITIALIZER;
 static pthread_t g_finder_thread;
 static bool g_finder_running = false;
 static bool g_finder_joining = false;
+static bool g_finder_shutting_down = false;
 static bool g_finder_stop = false;
 static bool g_finder_recreate = false;
 static bool g_finder_has_snapshot = false;
@@ -293,20 +294,36 @@ static void start_finder_locked(void)
 	}
 }
 
-void ndi_finder_acquire(void)
+void ndi_finder_init(void)
 {
 	pthread_mutex_lock(&g_finder_mtx);
-	g_finder_refs++;
-	if (!g_finder_running && !g_finder_joining)
-		start_finder_locked();
+	g_finder_shutting_down = false;
 	pthread_mutex_unlock(&g_finder_mtx);
 }
 
-void ndi_finder_release(void)
+void ndi_finder_acquire(void)
 {
 	pthread_mutex_lock(&g_finder_mtx);
-	if (g_finder_refs > 0)
+	if (!g_finder_shutting_down) {
+		g_finder_refs++;
+		if (!g_finder_running && !g_finder_joining)
+			start_finder_locked();
+	}
+	pthread_mutex_unlock(&g_finder_mtx);
+}
+
+static void release_finder(bool shutdown)
+{
+	pthread_mutex_lock(&g_finder_mtx);
+	if (shutdown) {
+		g_finder_shutting_down = true;
+		g_finder_refs = 0;
+		/* An asynchronous release may already be joining the worker. */
+		while (g_finder_joining)
+			pthread_cond_wait(&g_finder_cond, &g_finder_mtx);
+	} else if (g_finder_refs > 0) {
 		g_finder_refs--;
+	}
 	const bool should_stop = g_finder_refs == 0 && g_finder_running && !g_finder_joining;
 	pthread_t thread_to_join;
 	if (should_stop) {
@@ -335,8 +352,19 @@ void ndi_finder_release(void)
 		g_finder_has_snapshot = false;
 		if (g_finder_refs > 0)
 			start_finder_locked();
+		pthread_cond_broadcast(&g_finder_cond);
 		pthread_mutex_unlock(&g_finder_mtx);
 	}
+}
+
+void ndi_finder_release(void)
+{
+	release_finder(false);
+}
+
+void ndi_finder_shutdown(void)
+{
+	release_finder(true);
 }
 
 void ndi_finder_set_source_extra_ips(const void *owner_key, const char *extra_ips)

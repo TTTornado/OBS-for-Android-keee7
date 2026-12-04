@@ -1,12 +1,22 @@
-# Network Media Sources
+# Network Media Sources & Media Playlist
 
-Using **Media Source** (backed by FFmpeg and Android MediaCodec hardware decoding), you can play local video clips or pull live network streams and IP cameras directly into your scenes.
+Using **Media Source** and **Media Playlist** (both backed by FFmpeg and Android MediaCodec hardware decoding), you can play single local clips, loop entire video folders, or pull live network streams and IP cameras directly into your scenes.
 
-## 1. Local File Playback
+## 1. Local File & Media Playlist Playback
+
+### Single Local Video (Media Source)
 
 1. Add a **Media Source** and keep **Local File** checked.
 2. Tap **Browse** to choose a video clip (supports Android SAF document URIs).
 3. Configure **Loop**, **Restart playback when source becomes active**, or **Show nothing when playback ends** as needed.
+
+### Multi-Clip Rotation (Media Playlist)
+
+To play intros, bumpers, or a sequence of clips continuously, add a **Media Playlist** source:
+* **Files & SAF Folder Expansion**: Add individual clips or pick an entire folder via Android SAF to expand all videos automatically, with native touch scrolling and reordering.
+* **Shuffle**: Enable **Shuffle playlist** to randomize playback order.
+* **Visibility Behavior**: Choose between **Stop when not visible, restart when visible**, **Pause when not visible, unpause when visible**, or **Always play even when not visible**.
+* **Default Hardware Decode**: Hardware MediaCodec decoding is enabled by default for smooth, low-power playlist playback.
 
 ## 2. Pulling Network Streams
 

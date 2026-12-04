@@ -4,7 +4,7 @@ layout: home
 hero:
   name: "OBS for Android"
   text: "手机与平板上的专业导播台"
-  tagline: "基于 OBS Studio 33 · MediaCodec 硬件加速 · 多源采集 · Hybrid MP4 本地直录"
+  tagline: "基于 OBS Studio 33.0.3 · MediaCodec 零拷贝 · SRT / RIST / WHIP / HLS 全协议推流 · obs-websocket 与 Lua 脚本"
   image:
     src: /obs-logo.png
     alt: OBS for Android Logo
@@ -33,9 +33,9 @@ features:
     title: 安卓浏览器透明弹幕
     details: 内置系统 WebView 渲染源，支持透明背景叠加、本地 HTML、自定义 CSS、单指触控交互与音频进混音器。
   - icon: 🎥
-    title: UVC 采集卡与双摄直连
-    details: 支持 USB 3.0 UVC 采集卡（含 UAC 自动伴音与断流重连）、内置 Camera2 一键前后置以及尼康 Z 系列 PTP 取景。
+    title: UVC 采集卡与 Camera2 GPU 直通
+    details: 支持 USB 3.0 UVC 采集卡（含 H.264/HEVC 硬解、帧平滑与 UAC 自动伴音）、内置 Camera2 GPU 零拷贝与 60+ fps 高速变焦采集。
   - icon: 🌈
-    title: 10-bit HDR 与 NDI® 收发
-    details: 支持 Rec. 2100 PQ/HLG 10-bit HDR 管线、Hybrid MP4 防坏档直录，以及导入官方 libndi.so 实现局域网收发。
+    title: 多协议推流、外接投影与自动化
+    details: 进程内封装支持 SRT / RIST / WHIP / HLS 推流与全容器录制重封装，内置外接 HDMI/DP 投影、NDI®、obs-websocket 与 Lua 脚本。
 ---
