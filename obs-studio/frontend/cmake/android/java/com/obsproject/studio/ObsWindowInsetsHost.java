@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Computes physical-pixel safe insets covering system bars, display cutouts,
- * edge gesture zones, and large rounded corners on modern full-screen phones.
+ * and large rounded corners on modern full-screen phones.
  */
 public final class ObsWindowInsetsHost {
     private static final Handler UI_HANDLER = new Handler(Looper.getMainLooper());
@@ -94,12 +94,10 @@ public final class ObsWindowInsetsHost {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 Insets barsAndCutout = insets.getInsets(
                         WindowInsets.Type.displayCutout() | WindowInsets.Type.systemBars());
-                Insets gestures = insets.getInsets(WindowInsets.Type.systemGestures());
-                Insets mandatory = insets.getInsets(WindowInsets.Type.mandatorySystemGestures());
-                left = Math.max(barsAndCutout.left, gestures.left);
+                left = barsAndCutout.left;
                 top = barsAndCutout.top;
-                right = Math.max(barsAndCutout.right, gestures.right);
-                bottom = Math.max(barsAndCutout.bottom, Math.max(gestures.bottom, mandatory.bottom));
+                right = barsAndCutout.right;
+                bottom = barsAndCutout.bottom;
             } else {
                 Insets legacy = readLegacyInsets(insets);
                 left = legacy.left;
@@ -209,11 +207,6 @@ public final class ObsWindowInsetsHost {
             bottom = Math.max(bottom, cutout.getSafeInsetBottom());
         }
 
-        Insets gestures = insets.getSystemGestureInsets();
-        Insets mandatory = insets.getMandatorySystemGestureInsets();
-        left = Math.max(left, gestures.left);
-        right = Math.max(right, gestures.right);
-        bottom = Math.max(bottom, Math.max(gestures.bottom, mandatory.bottom));
         return Insets.of(left, top, right, bottom);
     }
 }
